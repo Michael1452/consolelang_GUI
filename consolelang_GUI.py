@@ -2,7 +2,6 @@
 """
 ConsoleLang GUI - Universal Terminal-Controlling App
 Supports: Windows, macOS, Linux.
-Features: Full UI Customization (Colors, Fonts), Cross-platform, Settings, Extract.
 """
 
 import hashlib
@@ -99,8 +98,7 @@ ALIASES = {
     "whereami": "pwd", "wget": "download", "curl": "download", "reboot": "restart", 
     "pkill": "kill", "taskkill": "kill", "start": "open", "where": "find", "locate": "find",
     "tasklist": "ps", "ifconfig": "ip", "ipconfig": "ip", "cls": "clear", "diskspace": "df",
-    "poweroff": "shutdown", "suspend": "sleep",
-    "unzip": "extract", "untar": "extract"
+    "poweroff": "shutdown", "suspend": "sleep", "unzip": "extract", "untar": "extract"
 }
 
 FLAG_RE = re.compile(r"^-[aps]+$")
@@ -239,12 +237,9 @@ def load_config():
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f: 
                 cfg = json.load(f)
-                if "settings" not in cfg:
-                    cfg["settings"] = {}
-                if "colors" not in cfg["settings"]:
-                    cfg["settings"]["colors"] = DEFAULT_COLORS.copy()
-                if "font" not in cfg["settings"]:
-                    cfg["settings"]["font"] = DEFAULT_FONT.copy()
+                if "settings" not in cfg: cfg["settings"] = {}
+                if "colors" not in cfg["settings"]: cfg["settings"]["colors"] = DEFAULT_COLORS.copy()
+                if "font" not in cfg["settings"]: cfg["settings"]["font"] = DEFAULT_FONT.copy()
                 return cfg
         except Exception: pass
     return {"settings": {"colors": DEFAULT_COLORS.copy(), "font": DEFAULT_FONT.copy()}}
@@ -400,11 +395,9 @@ class SettingsWindow(tk.Toplevel):
         self.transient(parent)
         self.grab_set()
 
-        # Notebook (Tabs)
         notebook = ttk.Notebook(self)
         notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
-        # --- Tab 1: General & Layout ---
         tab_general = ttk.Frame(notebook, padding=10)
         notebook.add(tab_general, text="General")
         
@@ -418,14 +411,12 @@ class SettingsWindow(tk.Toplevel):
         ttk.Checkbutton(tab_general, text="Allow -p (Password bypass on verified session)", variable=self.var_p).pack(anchor="w", pady=4)
         ttk.Checkbutton(tab_general, text="Allow -s (Silent mode, skip progress bar)", variable=self.var_s).pack(anchor="w", pady=4)
 
-        # --- Tab 2: Appearance (Colors & Fonts) ---
         tab_appearance = ttk.Frame(notebook, padding=10)
         notebook.add(tab_appearance, text="Appearance")
 
         colors = s.get("colors", DEFAULT_COLORS)
         font = s.get("font", DEFAULT_FONT)
 
-        # Fonts
         frm_font = ttk.LabelFrame(tab_appearance, text="Font Settings", padding=10)
         frm_font.pack(fill=tk.X, pady=(0, 15))
         
@@ -437,31 +428,24 @@ class SettingsWindow(tk.Toplevel):
         self.var_font_size = tk.IntVar(value=font["size"])
         ttk.Spinbox(frm_font, from_=8, to=30, textvariable=self.var_font_size, width=5).grid(row=0, column=3, sticky="w", padx=5, pady=5)
 
-        # Colors
         frm_colors = ttk.LabelFrame(tab_appearance, text="Color Palette", padding=10)
         frm_colors.pack(fill=tk.BOTH, expand=True)
         
         self.color_vars = {}
         color_labels = [
-            ("bg", "Background Color"),
-            ("fg", "Default Text Color"),
-            ("user_cmd", "User Command Color"),
-            ("system", "System Messages Color"),
-            ("error", "Error Messages Color"),
-            ("warning", "Warning Messages Color"),
+            ("bg", "Background Color"), ("fg", "Default Text Color"),
+            ("user_cmd", "User Command Color"), ("system", "System Messages Color"),
+            ("error", "Error Messages Color"), ("warning", "Warning Messages Color"),
             ("success", "Success Messages Color")
         ]
 
         for idx, (key, label) in enumerate(color_labels):
             ttk.Label(frm_colors, text=label).grid(row=idx, column=0, sticky="w", pady=5)
             self.color_vars[key] = tk.StringVar(value=colors.get(key, DEFAULT_COLORS[key]))
-            
-            # Color Button
             btn = tk.Button(frm_colors, bg=colors.get(key, DEFAULT_COLORS[key]), width=4, relief="sunken", command=lambda k=key: self._pick_color(k))
             btn.grid(row=idx, column=1, sticky="w", padx=10)
             self.color_vars[key + "_btn"] = btn
 
-        # --- Save Button ---
         ttk.Button(self, text="Save & Apply", command=self._save).pack(pady=10)
 
     def _pick_color(self, key):
@@ -476,19 +460,20 @@ class SettingsWindow(tk.Toplevel):
         self.cfg["settings"]["allow_p"] = self.var_p.get()
         self.cfg["settings"]["allow_s"] = self.var_s.get()
         
+        # Force Int conversion for font size
+        try: f_size = int(self.var_font_size.get())
+        except: f_size = 11
+        
         self.cfg["settings"]["font"] = {
             "family": self.var_font_family.get(),
-            "size": self.var_font_size.get()
+            "size": f_size
         }
         
         self.cfg["settings"]["colors"] = {k: v.get() for k, v in self.color_vars.items() if not k.endswith("_btn")}
         
         save_config(self.cfg)
-        
-        # Notify main app to apply theme
         if hasattr(self.master, "apply_theme"):
             self.master.apply_theme()
-            
         self.destroy()
 
 # ------------------------------------------------------------ confirm dialog ---
@@ -503,11 +488,6 @@ class ConfigDialog(tk.Toplevel):
         self.transient(parent)
         self.grab_set() 
 
-        # Apply current theme to dialog
-        c = cfg.get("settings", {}).get("colors", DEFAULT_COLORS)
-        f = cfg.get("settings", {}).get("font", DEFAULT_FONT)
-        self.configure(bg=c["bg"])
-
         frm = ttk.Frame(self, padding=16)
         frm.grid(row=0, column=0, sticky="nsew")
         r = 0
@@ -516,7 +496,7 @@ class ConfigDialog(tk.Toplevel):
         
         action_text = fmt_cmd(terminal_argv) if terminal_argv else f"(internal) {cmd} {' '.join(args)}"
         if cmd == "dir": action_text = f"Change directory to: {args[0] if args else '.. (parent)'}"
-        ttk.Label(frm, text=action_text, font=(f["family"], f["size"], "bold"), foreground=c["fg"], background=c["bg"], wraplength=450, justify="left").grid(row=r, column=0, sticky="w", pady=(5, 12)); r += 1
+        ttk.Label(frm, text=action_text, font=("Consolas", 10, "bold"), foreground="#333", wraplength=450, justify="left").grid(row=r, column=0, sticky="w", pady=(5, 12)); r += 1
 
         self.pw_entry = None
         if self.need_pw:
@@ -588,7 +568,6 @@ class ConsoleApp(tk.Tk):
         self._build_ui()
         self.apply_theme()
         
-        # --- Restore Window Geometry Safely ---
         s = self.cfg.get("settings", {})
         if "win_x" in s and "win_y" in s and "win_w" in s and "win_h" in s:
             x, y, w, h = s["win_x"], s["win_y"], s["win_w"], s["win_h"]
@@ -601,8 +580,10 @@ class ConsoleApp(tk.Tk):
         else:
             self.geometry("950x650")
 
+        # FIX: Force sidebar to open if sash_pos is 0 (Linux fix)
         sash_pos = s.get("sash_pos", 220)
-        self.after(100, lambda: self._restore_sash(sash_pos))
+        if sash_pos < 50: sash_pos = 220 
+        self.after(150, lambda: self._restore_sash(sash_pos))
         
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.deiconify()
@@ -612,23 +593,27 @@ class ConsoleApp(tk.Tk):
         colors = s.get("colors", DEFAULT_COLORS)
         font = s.get("font", DEFAULT_FONT)
         
-        # Update UI Font if possible (Tkinter does not fully support theme font changes easily)
-        # But we can update the console perfectly
+        # FIX: Ensure font size is an integer, add insertbackground (cursor color)
+        try: f_size = int(font["size"])
+        except: f_size = 11
+        
         self.console.configure(
             bg=colors["bg"], 
             fg=colors["fg"], 
-            font=(font["family"], font["size"])
+            insertbackground=colors["fg"], 
+            font=(font["family"], f_size)
         )
         
-        # Update Tags
-        self.console.tag_config("user_cmd", foreground=colors["user_cmd"], font=(font["family"], font["size"], "bold"))
-        self.console.tag_config("system", foreground=colors["system"], font=(font["family"], font["size"]))
-        self.console.tag_config("error", foreground=colors["error"], font=(font["family"], font["size"]))
-        self.console.tag_config("warning", foreground=colors["warning"], font=(font["family"], font["size"]))
-        self.console.tag_config("success", foreground=colors["success"], font=(font["family"], font["size"]))
+        self.console.tag_config("user_cmd", foreground=colors["user_cmd"], font=(font["family"], f_size, "bold"))
+        self.console.tag_config("system", foreground=colors["system"], font=(font["family"], f_size))
+        self.console.tag_config("error", foreground=colors["error"], font=(font["family"], f_size))
+        self.console.tag_config("warning", foreground=colors["warning"], font=(font["family"], f_size))
+        self.console.tag_config("success", foreground=colors["success"], font=(font["family"], f_size))
 
     def _restore_sash(self, pos):
-        try: self.paned.sashpos(0, pos)
+        try: 
+            self.paned.sashpos(0, pos)
+            self.update_idletasks()
         except: pass
 
     def _on_close(self):
@@ -637,7 +622,9 @@ class ConsoleApp(tk.Tk):
         self.cfg["settings"]["win_y"] = self.winfo_y()
         self.cfg["settings"]["win_w"] = self.winfo_width()
         self.cfg["settings"]["win_h"] = self.winfo_height()
-        try: self.cfg["settings"]["sash_pos"] = self.paned.sashpos(0)
+        try:
+            sp = self.paned.sashpos(0)
+            self.cfg["settings"]["sash_pos"] = sp if sp > 10 else 220 # Never save 0
         except: pass
         save_config(self.cfg)
         self.destroy()
@@ -648,18 +635,19 @@ class ConsoleApp(tk.Tk):
         self.paned = ttk.PanedWindow(self, orient=tk.HORIZONTAL)
         self.paned.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
 
-        left_frame = ttk.Frame(self.paned, width=220)
+        left_frame = ttk.Frame(self.paned)
         self.paned.add(left_frame, weight=1)
         
         ttk.Label(left_frame, text="Available Commands", font=(ui_font[0], 11, "bold")).pack(pady=(5, 5), anchor="w")
         ttk.Label(left_frame, text="(Hover for usage, Click to insert)", font=ui_font, foreground="#666").pack(pady=(0, 10), anchor="w")
         
-        self.canvas = tk.Canvas(left_frame, borderwidth=0, background="#f0f0f0")
+        # FIX: Force Canvas width so Linux doesn't collapse it
+        self.canvas = tk.Canvas(left_frame, borderwidth=0, background="#f0f0f0", width=200)
         scrollbar = ttk.Scrollbar(left_frame, orient="vertical", command=self.canvas.yview)
         self.scrollable_frame = ttk.Frame(self.canvas)
         
         self.scrollable_frame.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
-        self.canvas.create_window((0, 0), window=self.scrollable_frame, anchor="nw")
+        self.canvas.create_window((0, 0), window=self.scrollable_frame, anchor="nw", width=200)
         self.canvas.configure(yscrollcommand=scrollbar.set)
         
         self.canvas.pack(side="left", fill="both", expand=True)
